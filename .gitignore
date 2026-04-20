@@ -1,0 +1,11 @@
+publish/
+*.exe
+*.dll
+*.pdb
+bin/
+obj/
+.vs/
+*.user
+*.suo
+debug.log
+service-account.json
