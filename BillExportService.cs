@@ -2,11 +2,11 @@ using ClosedXML.Excel;
 
 namespace POSGoogleSheets;
 
-public record BillRow(string OrderCode, string Time, string ProductName, int Quantity, decimal Price, decimal Total);
+public record BillRow(string OrderCode, string Time, string ProductName, int Quantity, decimal Price, decimal DiscountPercent, decimal Total);
 
 public class BillExportService
 {
-    public static string GenerateBill(IList<BillRow> rows, string storeName, string orderCode, string outputFolder)
+    public static string GenerateBill(IList<BillRow> rows, string storeName, string orderCode, decimal orderDiscountPercent, string outputFolder)
     {
         if (rows.Count == 0) throw new InvalidOperationException("No records to export.");
 
@@ -22,10 +22,11 @@ public class BillExportService
         ws.Column(2).Width = 14;  // Time
         ws.Column(3).Width = 30;  // Product
         ws.Column(4).Width = 10;  // Qty
-        ws.Column(5).Width = 14;  // Price
-        ws.Column(6).Width = 14;  // Total
+        ws.Column(5).Width = 14;  // Unit Price
+        ws.Column(6).Width = 9;   // Disc %
+        ws.Column(7).Width = 14;  // Total
 
-        int col = 6; // last column
+        int col = 7; // expanded to 7 columns
         int row = 1;
 
         // ── Store name header ─────────────────────────────────────────────
@@ -79,7 +80,7 @@ public class BillExportService
         row++; // blank
 
         // ── Table header ──────────────────────────────────────────────────
-        string[] headers = { "No.", "Time", "Product Name", "Qty", "Unit Price", "Total" };
+        string[] headers = { "No.", "Time", "Product Name", "Qty", "Unit Price", "Disc %", "Total" };
         for (int c = 0; c < headers.Length; c++)
         {
             var hCell = ws.Cell(row, c + 1);
@@ -111,10 +112,12 @@ public class BillExportService
             ws.Cell(row, 3).Value = r.ProductName;
             ws.Cell(row, 4).Value = r.Quantity;
             ws.Cell(row, 5).Value = (double)r.Price;
-            ws.Cell(row, 6).Value = (double)r.Total;
+            ws.Cell(row, 6).Value = (double)r.DiscountPercent;
+            ws.Cell(row, 7).Value = (double)r.Total;
 
-            ws.Cell(row, 5).Style.NumberFormat.Format = "#,##0.00";
-            ws.Cell(row, 6).Style.NumberFormat.Format = "#,##0.00";
+            ws.Cell(row, 5).Style.NumberFormat.Format = "#,##0";
+            ws.Cell(row, 6).Style.NumberFormat.Format = "0.0'%'";
+            ws.Cell(row, 7).Style.NumberFormat.Format = "#,##0";
 
             for (int c = 1; c <= col; c++)
             {
@@ -127,7 +130,8 @@ public class BillExportService
             ws.Cell(row, 1).Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
             ws.Cell(row, 4).Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
             ws.Cell(row, 5).Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Right);
-            ws.Cell(row, 6).Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Right);
+            ws.Cell(row, 6).Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+            ws.Cell(row, 7).Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Right);
 
             ws.Row(row).Height = 18;
             isEven = !isEven;
@@ -137,10 +141,27 @@ public class BillExportService
         // ── Subtotal separator ────────────────────────────────────────────
         row++;
 
-        // ── Grand total ───────────────────────────────────────────────────
-        decimal grandTotal = rows.Sum(r => r.Total);
+        // ── Totals ────────────────────────────────────────────────────────
+        decimal subtotal = rows.Sum(r => r.Total);
+        decimal orderDiscountAmount = subtotal * (orderDiscountPercent / 100);
+        decimal grandTotal = subtotal - orderDiscountAmount;
 
-        var labelRange = ws.Range(row, 1, row, 5).Merge();
+        // Subtotal row
+        ws.Cell(row, 6).Value = "Subtotal:";
+        ws.Cell(row, 6).Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Right).Font.SetBold(true);
+        ws.Cell(row, 7).Value = (double)subtotal;
+        ws.Cell(row, 7).Style.NumberFormat.SetFormat("#,##0.00").Alignment.SetHorizontal(XLAlignmentHorizontalValues.Right);
+        row++;
+
+        // Order Discount row
+        ws.Cell(row, 6).Value = $"Order Disc ({orderDiscountPercent}%):";
+        ws.Cell(row, 6).Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Right).Font.SetItalic(true);
+        ws.Cell(row, 7).Value = -(double)orderDiscountAmount;
+        ws.Cell(row, 7).Style.NumberFormat.SetFormat("-#,##0.00").Alignment.SetHorizontal(XLAlignmentHorizontalValues.Right).Font.SetFontColor(XLColor.Red);
+        row++;
+
+        // Grand Total row
+        var labelRange = ws.Range(row, 1, row, 6).Merge();
         labelRange.Value = "GRAND TOTAL";
         labelRange.Style
             .Font.SetBold(true)
@@ -148,11 +169,9 @@ public class BillExportService
             .Font.SetFontColor(XLColor.White)
             .Fill.SetBackgroundColor(XLColor.FromHtml("#1a3a6b"))
             .Alignment.SetHorizontal(XLAlignmentHorizontalValues.Right)
-            .Alignment.SetVertical(XLAlignmentVerticalValues.Center)
-            .Border.SetOutsideBorder(XLBorderStyleValues.Medium)
-            .Border.SetOutsideBorderColor(XLColor.FromHtml("#1a3a6b"));
+            .Alignment.SetVertical(XLAlignmentVerticalValues.Center);
 
-        var totalCell = ws.Cell(row, 6);
+        var totalCell = ws.Cell(row, 7);
         totalCell.Value = (double)grandTotal;
         totalCell.Style
             .NumberFormat.SetFormat("#,##0.00")
@@ -161,9 +180,7 @@ public class BillExportService
             .Font.SetFontColor(XLColor.White)
             .Fill.SetBackgroundColor(XLColor.FromHtml("#1a3a6b"))
             .Alignment.SetHorizontal(XLAlignmentHorizontalValues.Right)
-            .Alignment.SetVertical(XLAlignmentVerticalValues.Center)
-            .Border.SetOutsideBorder(XLBorderStyleValues.Medium)
-            .Border.SetOutsideBorderColor(XLColor.FromHtml("#1a3a6b"));
+            .Alignment.SetVertical(XLAlignmentVerticalValues.Center);
         ws.Row(row).Height = 26;
         row++;
         row++;

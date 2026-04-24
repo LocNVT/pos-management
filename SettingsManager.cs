@@ -22,6 +22,12 @@ public class AppSettings
 
     [JsonPropertyName("orderDetailsSheetName")]
     public string OrderDetailsSheetName { get; set; } = "OrderDetails";
+
+    [JsonPropertyName("apiUrl")]
+    public string ApiUrl { get; set; } = "";
+
+    [JsonPropertyName("apiKey")]
+    public string ApiKey { get; set; } = "";
 }
 
 public static class SettingsManager

@@ -25,6 +25,10 @@ partial class MainForm
     private TextBox txtOrdersSheet;
     private Label lblOrderDetailsSheet;
     private TextBox txtOrderDetailsSheet;
+    private Label lblApiUrl;
+    private TextBox txtApiUrl;
+    private Label lblApiKey;
+    private TextBox txtApiKey;
 
     // Export panel
     private Button btnExportBill;
@@ -36,6 +40,8 @@ partial class MainForm
     private TextBox txtProductCode;
     private Label lblProductName;
     private TextBox txtProductName;
+    private Button btnGenCode;
+    private ListBox lstSuggestions;
     private Button btnLoadOrders;
     private Label lblQuantity;
     private NumericUpDown nudQuantity;
@@ -45,15 +51,27 @@ partial class MainForm
     private Label lblTotalValue;
     private Button btnSave;
     private Button btnClear;
+    private Label lblItemDiscount;
+    private NumericUpDown nudItemDiscount;
+    private Label lblOrderDiscount;
+    private NumericUpDown nudOrderDiscount;
 
     // Grid panel
     private Panel pnlGrid;
     private Label lblGridTitle;
     private DataGridView dgvRecords;
 
+    // Summary section
+    private Panel pnlSummary;
+    private Label lblSubtotalValue;
+    private Label lblOrderDiscountSummaryValue;
+    private Label lblGrandTotalValue;
+
     // Status strip
     private StatusStrip statusStrip;
     private ToolStripStatusLabel statusLabel;
+
+    private CheckBox chkIsPurchase;
 
     protected override void Dispose(bool disposing)
     {
@@ -105,19 +123,19 @@ partial class MainForm
         var pnlLeft = new Panel
         {
             Dock = DockStyle.Left,
-            Width = 380,
+            Width = 450,
             Padding = new Padding(12, 8, 8, 8),
             BackColor = Color.Transparent
         };
 
         // Settings card — collapsible
-        pnlSettings = CreateCard(pnlLeft, 0, 0, 356, 310);
+        pnlSettings = CreateCard(pnlLeft, 0, 0, 426, 420);
         lblSettingsTitle = CreateSectionLabel("⚙  Connection Settings", pnlSettings, 12, 10);
 
         btnToggleSettings = new Button
         {
             Text = "▲ Hide",
-            Location = new Point(282, 8),
+            Location = new Point(352, 8),
             Size = new Size(62, 22),
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(40, 40, 65),
@@ -160,20 +178,72 @@ partial class MainForm
         lblOrderDetailsSheet = CreateLabel("Details Tab:", pnlSettings, 178, 258);
         txtOrderDetailsSheet = CreateTextBox(pnlSettings, 178, 276, 162, "OrderDetails");
 
+        lblApiUrl = CreateLabel("API URL (GAS):", pnlSettings, 12, 312);
+        txtApiUrl = CreateTextBox(pnlSettings, 12, 330, 398, "https://script.google.com/...");
+        
+        lblApiKey = CreateLabel("API Key:", pnlSettings, 12, 364);
+        txtApiKey = CreateTextBox(pnlSettings, 12, 382, 398, "pos-secret-123");
+
         // Input card
-        pnlInput = CreateCard(pnlLeft, 0, 322, 356, 320);
+        pnlInput = CreateCard(pnlLeft, 0, 432, 426, 380);
         lblInputTitle = CreateSectionLabel("📦  New Sale Entry", pnlInput, 12, 10);
 
+        chkIsPurchase = new CheckBox
+        {
+            Text = "Purchase Mode (Import)",
+            Location = new Point(260, 10),
+            AutoSize = true,
+            ForeColor = Color.FromArgb(200, 150, 255),
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold)
+        };
+        pnlInput.Controls.Add(chkIsPurchase);
+
         lblProductCode = CreateLabel("Code:", pnlInput, 12, 44);
-        txtProductCode = CreateTextBox(pnlInput, 12, 62, 90, "");
-        lblProductName = CreateLabel("Product Name:", pnlInput, 110, 44);
-        txtProductName = CreateTextBox(pnlInput, 110, 62, 230, "");
+        txtProductCode = CreateTextBox(pnlInput, 12, 62, 65, ""); // Shrunk for gen button
+        txtProductCode.TabIndex = 0;
+        txtProductCode.AutoCompleteMode = AutoCompleteMode.None; // Manual contains search
+        txtProductCode.TextChanged += TxtProductCode_TextChanged;
+        txtProductCode.KeyDown += TxtProductCode_KeyDown;
+        txtProductCode.Leave += TxtProductCode_Leave;
+
+        btnGenCode = new Button
+        {
+            Text = "✨",
+            Location = new Point(81, 62),
+            Size = new Size(26, 26),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(60, 60, 85),
+            ForeColor = Color.Gold,
+            Font = new Font("Segoe UI", 9f),
+            Cursor = Cursors.Hand
+        };
+        btnGenCode.FlatAppearance.BorderSize = 0;
+        btnGenCode.Click += BtnGenCode_Click;
+        pnlInput.Controls.Add(btnGenCode);
+
+        // Custom suggestion list for 'Contains' matching
+        lstSuggestions = new ListBox
+        {
+            Visible = false,
+            BackColor = Color.FromArgb(45, 45, 65),
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+            Font = new Font("Segoe UI", 9.5f),
+            Width = 250,
+            Height = 150
+        };
+        lstSuggestions.DoubleClick += LstSuggestions_DoubleClick;
+        lstSuggestions.KeyDown += LstSuggestions_KeyDown;
+        pnlInput.Controls.Add(lstSuggestions);
+        lstSuggestions.BringToFront();
+        txtProductName = CreateTextBox(pnlInput, 110, 62, 300, "");
+        txtProductName.TabIndex = 1;
 
         lblQuantity = CreateLabel("Quantity:", pnlInput, 12, 102);
         nudQuantity = new NumericUpDown
         {
             Location = new Point(12, 120),
-            Size = new Size(152, 28),
+            Size = new Size(182, 28),
             Minimum = 1,
             Maximum = 9999,
             Value = 1,
@@ -184,16 +254,19 @@ partial class MainForm
         };
         nudQuantity.ValueChanged += RecalcTotal;
         pnlInput.Controls.Add(nudQuantity);
+        nudQuantity.TabIndex = 2;
+        nudQuantity.Maximum = 9999; 
 
-        lblPrice = CreateLabel("Unit Price:", pnlInput, 176, 102);
+        lblPrice = CreateLabel("Unit Price:", pnlInput, 204, 102);
         nudPrice = new NumericUpDown
         {
-            Location = new Point(176, 120),
-            Size = new Size(164, 28),
+            Location = new Point(204, 120),
+            Size = new Size(206, 28),
             Minimum = 0,
             Maximum = 9999999,
             DecimalPlaces = 2,
             Value = 0,
+            Enabled = false, // Locked by default for Sales
             BackColor = Color.FromArgb(38, 38, 58),
             ForeColor = Color.White,
             BorderStyle = BorderStyle.FixedSingle,
@@ -201,11 +274,28 @@ partial class MainForm
         };
         nudPrice.ValueChanged += RecalcTotal;
         pnlInput.Controls.Add(nudPrice);
+        nudPrice.TabIndex = 3;
+
+        lblItemDiscount = CreateLabel("Item Discount (%):", pnlInput, 12, 156);
+        nudItemDiscount = new NumericUpDown
+        {
+            Location = new Point(12, 174),
+            Size = new Size(398, 28), // Expanded to fill width
+            Maximum = 100,
+            DecimalPlaces = 1,
+            BackColor = Color.FromArgb(38, 38, 58),
+            ForeColor = Color.Gold,
+            BorderStyle = BorderStyle.FixedSingle,
+            Font = new Font("Segoe UI", 10f)
+        };
+        nudItemDiscount.ValueChanged += RecalcTotal;
+        pnlInput.Controls.Add(nudItemDiscount);
+        nudItemDiscount.TabIndex = 4;
 
         // Total display
         var pnlTotal = new Panel
         {
-            Location = new Point(12, 164),
+            Location = new Point(12, 218),
             Size = new Size(328, 52),
             BackColor = Color.FromArgb(28, 58, 38)
         };
@@ -233,11 +323,10 @@ partial class MainForm
         pnlTotal.Controls.AddRange(new Control[] { lblTotal, lblTotalValue });
         pnlInput.Controls.Add(pnlTotal);
 
-        // Buttons
         btnSave = new Button
         {
             Text = "➕  Add to Order",
-            Location = new Point(12, 234),
+            Location = new Point(12, 288),
             Size = new Size(220, 40),
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(40, 130, 80),
@@ -247,11 +336,12 @@ partial class MainForm
         };
         btnSave.FlatAppearance.BorderColor = Color.FromArgb(60, 180, 100);
         btnSave.Click += BtnSave_Click;
+        pnlInput.Controls.Add(btnSave);
 
         btnClear = new Button
         {
             Text = "✖  Clear",
-            Location = new Point(242, 234),
+            Location = new Point(242, 288),
             Size = new Size(98, 40),
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(90, 30, 40),
@@ -261,15 +351,14 @@ partial class MainForm
         };
         btnClear.FlatAppearance.BorderColor = Color.FromArgb(160, 60, 70);
         btnClear.Click += BtnClear_Click;
-
-        pnlInput.Controls.AddRange(new Control[] { btnSave, btnClear });
+        pnlInput.Controls.Add(btnClear);
 
         // Export Bill button (below input card)
         btnExportBill = new Button
         {
             Text = "🖨  Export Bill to Excel",
-            Location = new Point(0, 666),
-            Size = new Size(356, 42),
+            Location = new Point(12, 824),
+            Size = new Size(426, 42),
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(90, 55, 10),
             ForeColor = Color.White,
@@ -314,7 +403,7 @@ partial class MainForm
             Location = new Point(8, 36),
             Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
             Width = pnlGrid.Width - 16,
-            Height = pnlGrid.Height - 44,
+            Height = pnlGrid.Height - 160, // Adjusted for taller summary
             BackgroundColor = Color.FromArgb(22, 22, 38),
             GridColor = Color.FromArgb(50, 50, 70),
             BorderStyle = BorderStyle.None,
@@ -357,6 +446,55 @@ partial class MainForm
         dgvRecords.RowPrePaint += DgvRecords_RowPrePaint;
 
         pnlGrid.Controls.Add(dgvRecords);
+
+        // ── Summary Panel ──────────────────────────────────────────────────
+        pnlSummary = new Panel
+        {
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            Location = new Point(8, pnlGrid.Height - 116),
+            Size = new Size(pnlGrid.Width - 16, 108),
+            BackColor = Color.FromArgb(32, 32, 50),
+            BorderStyle = BorderStyle.FixedSingle
+        };
+
+        var lblSub = CreateLabel("Subtotal:", pnlSummary, 12, 10);
+        lblSubtotalValue = CreateLabel("0 ₫", pnlSummary, 200, 10);
+        lblSubtotalValue.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
+        lblSubtotalValue.ForeColor = Color.White;
+        lblSubtotalValue.TextAlign = ContentAlignment.TopRight;
+        lblSubtotalValue.AutoSize = false;
+        lblSubtotalValue.Size = new Size(110, 20);
+
+        lblOrderDiscount = CreateLabel("Order Discount (%):", pnlSummary, 12, 36);
+        nudOrderDiscount = new NumericUpDown
+        {
+            Location = new Point(140, 34),
+            Size = new Size(70, 22),
+            Maximum = 100,
+            DecimalPlaces = 1,
+            BackColor = Color.FromArgb(38, 38, 58),
+            ForeColor = Color.LightCoral,
+            BorderStyle = BorderStyle.FixedSingle,
+            Font = new Font("Segoe UI", 9f)
+        };
+        nudOrderDiscount.ValueChanged += RecalcTotal;
+        pnlSummary.Controls.Add(nudOrderDiscount);
+
+        lblOrderDiscountSummaryValue = CreateLabel("0 ₫", pnlSummary, 210, 36);
+        lblOrderDiscountSummaryValue.ForeColor = Color.LightCoral;
+        lblOrderDiscountSummaryValue.TextAlign = ContentAlignment.TopRight;
+        lblOrderDiscountSummaryValue.AutoSize = false;
+        lblOrderDiscountSummaryValue.Size = new Size(100, 20);
+
+        var lblGrand = CreateLabel("Grand Total:", pnlSummary, 12, 68);
+        lblGrandTotalValue = CreateLabel("0 ₫", pnlSummary, 150, 68);
+        lblGrandTotalValue.Font = new Font("Segoe UI", 14f, FontStyle.Bold);
+        lblGrandTotalValue.ForeColor = Color.FromArgb(100, 255, 100);
+        lblGrandTotalValue.TextAlign = ContentAlignment.TopRight;
+        lblGrandTotalValue.AutoSize = false;
+        lblGrandTotalValue.Size = new Size(160, 28);
+
+        pnlGrid.Controls.Add(pnlSummary);
         pnlRight.Controls.Add(pnlGrid);
 
         // ── Layout ────────────────────────────────────────────────────────
@@ -368,7 +506,7 @@ partial class MainForm
         pnlGrid.Resize += (s, e) =>
         {
             dgvRecords.Width  = pnlGrid.Width  - 16;
-            dgvRecords.Height = pnlGrid.Height - 44;
+            dgvRecords.Height = pnlGrid.Height - 160; // Leave room for pnlSummary
             btnLoadOrders.Left = pnlGrid.Width - btnLoadOrders.Width - 12;
         };
 
@@ -432,7 +570,9 @@ partial class MainForm
             ForeColor = Color.White,
             BorderStyle = BorderStyle.FixedSingle,
             Font = new Font("Segoe UI", 10f),
-            PlaceholderText = placeholder
+            PlaceholderText = placeholder,
+            AutoCompleteMode = AutoCompleteMode.Suggest,
+            AutoCompleteSource = AutoCompleteSource.CustomSource
         };
         parent.Controls.Add(tb);
         return tb;

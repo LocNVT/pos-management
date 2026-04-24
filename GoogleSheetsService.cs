@@ -42,13 +42,13 @@ public class GoogleSheetsService
     {
         await EnsureTabHeaderAsync(
             ordersTab,
-            new List<object> { "OrderCode", "DateTime", "Status" },
-            "A1:C1");
+            new List<object> { "OrderCode", "DateTime", "Status", "OrderDiscountPercent", "GrandTotal" },
+            "A1:E1");
 
         await EnsureTabHeaderAsync(
             detailsTab,
-            new List<object> { "OrderCode", "ProductCode", "Product", "Qty", "Price", "Total", "Status" },
-            "A1:G1");
+            new List<object> { "OrderCode", "ProductCode", "Product", "Qty", "Price", "DiscountPercent", "Total", "Status" },
+            "A1:H1");
     }
 
     /// <summary>
@@ -65,11 +65,13 @@ public class GoogleSheetsService
             {
                 order.OrderCode,
                 order.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"),
-                "Successful"
+                "Successful",
+                (double)order.OrderDiscountPercent,
+                (double)order.GrandTotal
             }
         };
         var orderReq = _sheetsService.Spreadsheets.Values.Append(
-            new ValueRange { Values = orderRows }, _spreadsheetId, $"{ordersTab}!A:C");
+            new ValueRange { Values = orderRows }, _spreadsheetId, $"{ordersTab}!A:E");
         orderReq.ValueInputOption =
             SpreadsheetsResource.ValuesResource.AppendRequest.ValueInputOptionEnum.USERENTERED;
         await orderReq.ExecuteAsync();
@@ -84,13 +86,14 @@ public class GoogleSheetsService
                 d.Product,
                 d.Quantity,
                 (double)d.Price,
+                (double)d.DiscountPercent,
                 (double)d.Total,
                 "Saved"
             })
             .ToList();
 
         var detailReq = _sheetsService.Spreadsheets.Values.Append(
-            new ValueRange { Values = detailRows }, _spreadsheetId, $"{detailsTab}!A:G");
+            new ValueRange { Values = detailRows }, _spreadsheetId, $"{detailsTab}!A:H");
         detailReq.ValueInputOption =
             SpreadsheetsResource.ValuesResource.AppendRequest.ValueInputOptionEnum.USERENTERED;
         await detailReq.ExecuteAsync();
